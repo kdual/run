@@ -84,7 +84,9 @@
           <summary>점수 산정 기준 및 안내</summary>
           <p id="scoreDataStatus" class="fine-print" role="status">점수 자료 확인 중</p>
           <p>기상과 대기질로 계산하는 환경 비교용 점수입니다. 개인의 실제 체감이나 안전 여부를 판단하는 지표는 아닙니다.</p>
-          <p>체감온도에는 기온·습도·바람이 반영됩니다. 햇빛 열부담은 태양 위치와 구름량을 바탕으로 추정합니다. 미세먼지와 통합대기지수는 가장 큰 감점 한 가지만 적용합니다.</p>
+          <p>체감온도에는 기온·습도·바람이 반영됩니다. 더운 조건에서는 체감온도와 습기 감점 중 큰 쪽을 사용합니다. 햇빛 열부담은 태양 위치와 구름량을 바탕으로 추정합니다. 미세먼지와 통합대기지수는 가장 큰 감점 한 가지만 적용합니다. UV는 햇빛의 열을 대신하는 값으로 쓰지 않습니다.</p>
+          <p>에어코리아 기준 구간을 참고해 PM2.5·PM10·통합대기지수 중 하나라도 나쁨 구간이면 최대 74점, 매우 나쁨이면 최대 59점입니다. 미래에는 권역별 PM 일일 예보 중 더 나쁜 등급을 사용합니다. 그늘 열지수(NWS Heat Index)가 90°F(약 32°C) 이상이면 최대 74점, 105°F(약 41°C) 이상이면 최대 59점입니다. 이 기준은 밤에도 적용됩니다. 점수 상한과 가중치는 RUNWISE 자체 기준이며, 기상·대기질 결측 항목은 감점에서 제외됩니다. 기온(또는 체감온도)·습도·바람이 없으면 점수를 내지 않습니다.</p>
+          <p><a href="https://www.airkorea.or.kr/web/pollutant?pMENU_NO=177">에어코리아 등급별 행동요령</a> · <a href="https://www.wpc.ncep.noaa.gov/html/heatindex_equation.shtml">미국 기상청 열지수 산식</a> · <a href="https://www.weather.gov/arx/wbgt">미국 기상청 야외 열부담 설명</a> · <a href="https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-(uv)-index">WHO 자외선지수 안내</a></p>
         </details>
       </div>
       <div class="hero-side">
@@ -213,6 +215,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=57"></script>
+  <script type="module" src="./app.js?v=61"></script>
 </body>
 </html>

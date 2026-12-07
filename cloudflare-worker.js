@@ -31,11 +31,11 @@ export default {
       }
       if (!env.DATA_GO_KR_SERVICE_KEY) throw new Error('공공데이터 인증키가 설정되지 않았습니다.');
 
-      if (url.pathname === '/weather/current') return currentRoute(url, env, headers);
-      if (url.pathname === '/weather') return weatherRoute(url, env, headers);
+      if (url.pathname === '/weather/current') return await currentRoute(url, env, headers);
+      if (url.pathname === '/weather') return await weatherRoute(url, env, headers);
       if (url.pathname === '/air') return await cachedPublicRoute(request, url, env, headers, airRoute);
-      if (url.pathname === '/air/forecast') return cachedPublicRoute(request, url, env, headers, airForecastRoute);
-      if (url.pathname === '/air/alerts') return cachedPublicRoute(request, url, env, headers, airAlertsRoute);
+      if (url.pathname === '/air/forecast') return await cachedPublicRoute(request, url, env, headers, airForecastRoute);
+      if (url.pathname === '/air/alerts') return await cachedPublicRoute(request, url, env, headers, airAlertsRoute);
 
       return json({ ok: false, error: 'NOT_FOUND' }, 404, headers);
     } catch (error) {
@@ -189,20 +189,19 @@ async function airForecastRoute(url, env, headers) {
 
 async function airAlertsRoute(url, env, headers) {
   const sido = normalizeSido(url.searchParams.get('sidoName') || '서울');
-  const district = String(url.searchParams.get('districtName') || '').trim();
   const year = kstDateParts().date.slice(0, 4);
   const endpoint = dataGoUrl('https://apis.data.go.kr/B552584/UlfptcaAlarmInqireSvc/getUlfptcaAlarmInfo', env.DATA_GO_KR_SERVICE_KEY, { returnType: 'json', year, numOfRows: 500, pageNo: 1 });
   const data = await fetchJson(endpoint, '에어코리아 미세먼지 경보');
   assertPublicData(data, '에어코리아 미세먼지 경보');
-  const today = kstDateParts().dateDashed;
-  const alerts = normalizeItems(data?.response?.body?.items).filter(item => {
+  const body=data?.response?.body;
+  if(!body || body.totalCount==null)throw new Error('경보 조회 범위를 확인하지 못했습니다.');
+  const items=normalizeItems(body.items);
+  const alerts = items.filter(item => {
     const area = String(item.districtName || '');
-    const place = String(item.moveName || '');
-    const regionMatches = normalizeSido(area) === sido || area.includes(sido) || normalizeSido(place) === sido;
-    const districtMatches = !district || !place || place.includes(district) || area.includes(district);
-    return regionMatches && districtMatches && !String(item.clearDate || '').trim() && String(item.issueDate || '') >= today;
+    // Alert zones need not have the same name as the selected administrative district.
+    return area && normalizeSido(area) === sido && !String(item.clearDate || '').trim() && Boolean(item.issueDate);
   }).map(item => ({ pollutant: item.itemCode, level: item.issueGbn, region: item.moveName || item.districtName, issued_at: `${item.issueDate || ''} ${item.issueTime || ''}`.trim() }));
-  return json({ source: '에어코리아 미세먼지 경보 발령 현황', alerts, checked_at: new Date().toISOString() }, 200, { ...headers, 'Cache-Control': 'public, max-age=900, s-maxage=900' });
+  return json({ source: '에어코리아 미세먼지 경보 발령 현황', alerts, scope: sido, year, partial: items.length < Number(body.totalCount), checked_at: new Date().toISOString() }, 200, { ...headers, 'Cache-Control': 'public, max-age=900, s-maxage=900' });
 }
 
 const stationCache = new Map();
@@ -318,11 +317,11 @@ async function fetchLivingIndex(endpoint, areaNo, rawKey, label) {
 
 async function fetchAirForecast(code, rawKey) {
   const url = dataGoUrl(`${AIR_BASE}/getMinuDustFrcstDspth`, rawKey, {
-    returnType: 'json', numOfRows: 100, pageNo: 1, searchDate: kstDateParts().dateDashed, InformCode: code
+    returnType: 'json', numOfRows: 100, pageNo: 1, searchDate: kstDateParts().dateDashed, informCode: code
   });
   const data = await fetchJson(url, `에어코리아 ${code} 예보`);
   assertPublicData(data, `에어코리아 ${code} 예보`);
-  return normalizeItems(data?.response?.body?.items);
+  return normalizeItems(data?.response?.body?.items).filter(item=>item.informCode===code).sort((a,b)=>String(a.dataTime||'').localeCompare(String(b.dataTime||'')));
 }
 
 function buildWeatherPayload({ latitude, longitude, grid, areaNo, observation, forecast, uvIndex, airStagnation, lifeStatus }) {
@@ -567,7 +566,7 @@ async function fetchJson(url, label, options = {}) {
           }
           const text = await response.text();
           try { return JSON.parse(text); }
-          catch { throw new Error(`${label}가 JSON이 아닌 응답을 반환했습니다: ${text.slice(0, 180)}`); }
+          catch { throw new Error(`${label}가 JSON이 아닌 응답을 반환했습니다.`); }
         })(),
         new Promise((_, reject) => {
           timer = setTimeout(() => {
@@ -593,7 +592,7 @@ function assertKma(data) {
 function assertPublicData(data, label) {
   const header = data?.response?.header;
   const code = String(header?.resultCode ?? '');
-  if (code && code !== '00' && code !== '0') throw new Error(`${label} API 오류: ${header?.resultMsg || code}`);
+  if (code !== '00' && code !== '0') throw new Error(`${label} API 오류: ${header?.resultMsg || code}`);
 }
 
 function corsHeaders(request, env) {
@@ -607,7 +606,7 @@ function normalizeKey(value) { try { return decodeURIComponent(String(value || '
 function normalizeAreaNo(value) { const areaNo = String(value || '').replace(/\D/g, ''); return /^\d{10}$/.test(areaNo) ? areaNo : null; }
 function normalizeItems(value) { if (Array.isArray(value)) return value; if (Array.isArray(value?.item)) return value.item; if (value && typeof value === 'object') return [value]; return []; }
 function numberOrText(value) { if (value === null || value === undefined || value === '') return null; const number = Number(value); return Number.isFinite(number) ? number : String(value); }
-function numberOrNull(value) { const number = Number(value); return value !== null && value !== '' && Number.isFinite(number) ? number : null; }
+function numberOrNull(value) { if(value == null || String(value).trim()==='')return null; const number=Number(value);return Number.isFinite(number)?number:null; }
 function round(value, digits = 1) { return Number.isFinite(value) ? Number(value.toFixed(digits)) : null; }
 function compactToIso(date, time) { return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${time.slice(0, 2)}:${time.slice(2, 4)}`; }
 function compactDateHourToIso(value) { return `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T${value.slice(8, 10)}:00`; }
@@ -629,12 +628,14 @@ function livingIndexValueAt(series, time) {
 }
 function isKoreanCoordinate(lat, lon) { return Number.isFinite(lat) && Number.isFinite(lon) && lat >= 32 && lat <= 39.5 && lon >= 123 && lon <= 132; }
 function parsePrecipitation(value) {
-  if (value === null || value === undefined || value === '' || value === '강수없음') return 0;
+  if (value == null || String(value).trim()==='') return null;
+  if (String(value).trim()==='강수없음') return 0;
+  if (!/^\s*\d/.test(String(value)))return null;
   if (typeof value === 'number') return value;
   const text = String(value);
   if (text.includes('미만')) return 0.5;
   const numbers = text.match(/[\d.]+/g)?.map(Number).filter(Number.isFinite) || [];
-  if (!numbers.length) return 0;
+  if (!numbers.length) return null;
   return numbers.length > 1 ? round((numbers[0] + numbers[1]) / 2, 1) : numbers[0];
 }
 function dewPoint(temp, humidity) {
