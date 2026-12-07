@@ -1,5 +1,5 @@
 import { safe } from './utils.js';
-import { runningScoreDeductions, poorAir } from './running-score.js?v=40';
+import { runningScoreDeductions, poorAir, veryPoorAir, shadeHeatIndexF } from './running-score.js?v=61';
 
 export function temperatureFactorAdvice(c) {
   const feels = safe(c.apparent_temperature, safe(c.temperature_2m));
@@ -31,11 +31,13 @@ export function coachMessage(c, best) {
 }
 
 export function runNowMessage(c, best) {
-  if(poorAir(c))return '대기질이 좋지 않아 야외 고강도 러닝은 권장하지 않습니다.';
+  if(veryPoorAir(c))return '대기질이 매우 나쁨 구간입니다. 실내 운동을 먼저 고려하세요.';
+
   if(!Number.isFinite(c.score))return '최신 기상 자료를 확인한 뒤 러닝 조건을 판단해 주세요.';
   if(poorAir(c))return '대기질이 좋지 않아 야외 고강도 러닝은 권장하지 않습니다.';
   if(c.score<40)return '현재는 실내 운동이나 휴식을 권합니다.';
   if (safe(c.apparent_temperature,0) < 0) return '체감온도가 영하입니다. 몸을 충분히 풀고 출발하세요.';
+  if(c.missing?.includes('대기질'))return '대기질이 빠진 날씨 기준 점수입니다. 출발 전 측정값을 확인하세요.';
   if (c.score >= 85) return '지금 러닝하기 좋은 조건입니다.';
   if (best && best.score >= c.score + 5) return `지금도 가능하지만 ${best.start.slice(11,16)} 이후가 더 좋은 조건입니다.`;
   if (safe(c.pm2_5,0)>35) return '미세먼지로 인해 야외 고강도 러닝은 권장하지 않습니다.';
@@ -47,11 +49,12 @@ export function runNowMessage(c, best) {
 export function environmentAlerts(c) {
   const list=[];
   if(c.missing?.length)list.push(`자료 부족 · ${c.missing.join(', ')} 점수 반영 제한`);
+  if(shadeHeatIndexF(c)>=90)list.push('그늘에서도 높은 열부담 · 시간대와 강도 조절');
   if (runningScoreDeductions(c).sunExposure>=8) list.push('햇빛 열부담(추정) · 그늘 없는 코스는 더 덥게 느껴질 수 있음');
   if (safe(c.apparent_temperature,0)>=28) list.push('고온 · 수분 보충 주의');
-  if (safe(c.relative_humidity_2m,0)>=80) list.push('높은 습도 · 체열 배출 부담');
+  if (safe(c.relative_humidity_2m,0)>=80 && runningScoreDeductions(c).humidity + runningScoreDeductions(c).dewPoint >= 1) list.push('높은 습도 · 체열 배출 부담');
   if (safe(c.dew_point_2m,-20)>=18) list.push('높은 이슬점 · 체감 부담 증가');
-  if (safe(c.uv_index,0)>=6 && c.is_day!==0) list.push('강한 UV · 자외선 차단 권장');
+  if (safe(c.uv_index,0)>=3 && c.is_day!==0) list.push('UV 3 이상 · 자외선 차단 권장');
   if (safe(c.pm2_5,0)>35) list.push('PM2.5 높음 · 고강도 주의');
   if (safe(c.pm10,0)>80) list.push('PM10 높음 · 고강도 주의');
   if (safe(c.air_quality_index,0)>100) list.push('통합대기지수 높음 · 고강도 주의');

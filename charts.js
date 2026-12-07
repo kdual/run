@@ -35,8 +35,9 @@ export function renderHourlyChart(container, rows, onSelect) {
   });
 
   const nowMinute = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(' ', 'T').slice(0, 16);
-  const firstFuture = scoredRows.findIndex(row => row.time.slice(0, 16) >= nowMinute);
-  const initialIndex = Math.max(0, firstFuture);
+  const hour=nowMinute.slice(0,13)+':00';
+  const first=scoredRows.findIndex(row=>row.time>=hour);
+  const initialIndex=first<0?scoredRows.length-1:first;
   selectHour(initialIndex);
   const initial = buttons[initialIndex];
   container.scrollLeft = Math.max(0, initial.offsetLeft + (initial.offsetWidth - container.clientWidth) / 2);

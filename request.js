@@ -7,8 +7,12 @@ export async function requestJson(url, signal, {timeoutMs=12000,retries=1}={}) {
     const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
     try{
       const response=await fetch(url,{signal:controller.signal,cache:'no-store'});
+      if(!response.ok){
+        let detail;try{detail=await response.json();}catch{}
+        const error=new Error(detail?.message||`API 오류 (${response.status})`);
+        error.status=response.status;error.code='API';throw error;
+      }
       const data=await response.json();
-      if(!response.ok){const error=new Error(data?.message||`API 오류 (${response.status})`);error.status=response.status;error.code='API';throw error;}
       return {response,data};
     }catch(error){
       if(signal?.aborted)throw new DOMException('취소됨','AbortError');
@@ -22,6 +26,8 @@ export async function requestJson(url, signal, {timeoutMs=12000,retries=1}={}) {
 }
 
 export function requestFailureLabel(error) {
+ if(error?.code==='NO_MEASUREMENT')return '측정소 유효 수치 없음';
+ if(error?.code==='OLDER')return '저장값보다 이전 측정 시각';
  if(error?.code==='REGION')return '시·도 행정구역 미확인';
  if(error?.code==='TIMEOUT')return '응답 시간 초과';
  if(error?.code==='NETWORK')return '네트워크 연결 또는 브라우저 접근 오류';

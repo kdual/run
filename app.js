@@ -1,12 +1,12 @@
-import { requestJson, requestFailureLabel } from './request.js?v=39';
+import { requestJson, requestFailureLabel } from './request.js?v=61';
 import { APP_CONFIG } from './running-score-config.js?v=14';
-import { ensureAreaCode, fetchWeather, reverseGeocode, searchLocations } from './weather.js?v=41';
-import { fetchAirQuality } from './air-quality.js?v=39';
+import { ensureAreaCode, fetchWeather, reverseGeocode, searchLocations } from './weather.js?v=61';
+import { fetchAirQuality } from './air-quality.js?v=61';
 import { getStored, setStored, getCache, setCache } from './storage.js?v=19';
-import { currentConditions, dailyCoverage, hourlySlots, poorAir, dailyScore, findBestRunningTimes, includeCurrentObservation, mergeHourly, rowsForDate, runnableRows, runningScoreDeductions, workoutScores } from './running-score.js?v=40';
-import { coachMessage, environmentAlerts, gearAdvice, runNowMessage, temperatureFactorAdvice } from './running-coach.js?v=46';
+import { currentConditions, dailyCoverage, hourlySlots, poorAir, veryPoorAir, dailyScore, findBestRunningTimes, includeCurrentObservation, mergeHourly, rowsForDate, runnableRows, runningScoreDeductions, workoutScores } from './running-score.js?v=61';
+import { coachMessage, environmentAlerts, gearAdvice, runNowMessage, temperatureFactorAdvice } from './running-coach.js?v=61';
 import { fromPace, fromSpeed, parsePaceInput, renderPace } from './pace-calculator.js?v=30';
-import { renderHourlyChart } from './charts.js?v=40';
+import { renderHourlyChart } from './charts.js?v=61';
 import { solarTimes } from './solar-times.js?v=39';
 import { dateOnly, escapeHtml, formatValue, monthDay, round, secondsToClock, timeOnly, weatherIcon, weekday } from './utils.js?v=44';
 
@@ -76,10 +76,10 @@ function renderAdvisory(){
  }
  const alerts=report?.alerts||[];
  if(alerts.length){
-   summary.push('미세먼지 경보 '+alerts.length+'건');
+   summary.push((report.scope?report.scope+' 권역 ':'')+'미세먼지 경보 '+alerts.length+'건');
    notices.push(...alerts.map(a=>['에어코리아',a.pollutant||'미세먼지',a.level||'경보','·',a.region||'해당 권역'].join(' ')));
  }else{
-   const label=offline?'미세먼지 경보 미확인':state.alertsPending?'미세먼지 경보 확인 중':report?'미세먼지 경보 없음':'미세먼지 경보 미확인';
+   const label=offline?'미세먼지 경보 미확인':state.alertsPending?'미세먼지 경보 확인 중':report?.scope?(report.partial?'미세먼지 경보 일부 조회':'올해 '+report.scope+' 발령 자료 중 미해제 경보 없음'):report?'조회 결과에 미세먼지 경보 없음':'미세먼지 경보 미확인';
    summary.push(label);
    notices.push(label==='미세먼지 경보 미확인'?'미세먼지 경보를 확인할 수 없어 발령 여부를 알 수 없습니다.':label);
  }
@@ -124,14 +124,14 @@ async function loadData(force=false){
     if(fresh&&payload.weather){state.data=payload;render();}
     const apply=()=>{if(!controller.signal.aborted&&payload.weather){state.data={...payload};render();}};
     const publicRequest=path=>requestJson(`${APP_CONFIG.apiBaseUrl}${path}`,controller.signal,{retries:0}).then(r=>r.data).catch(()=>null);
-    const forecastJob=publicRequest(`/air/forecast?sidoName=${encodeURIComponent(loc.region1||'서울')}`).then(data=>{payload.forecast=data||payload.forecast;apply();});
+    const forecastJob=publicRequest(`/air/forecast?sidoName=${encodeURIComponent(loc.region1||'서울')}`).then(data=>{payload.forecast=data?.daily?.length?data:payload.forecast;apply();});
     const alertsJob=publicRequest(`/air/alerts?sidoName=${encodeURIComponent(loc.region1||'서울')}&districtName=${encodeURIComponent(loc.region2||'')}`).then(data=>{
       if(controller.signal.aborted)return;
       state.alertReport=data;
       state.alertsPending=false;
       renderAdvisory();
     });
-    const airJob=fetchAirQuality(loc,controller.signal).then(data=>{payload.air=data;payload.airStale=false;}).catch(error=>{if(error.name!=='AbortError'){payload.airError=true;payload.airFailureReason=requestFailureLabel(error);payload.airStale=Boolean(payload.air);}}).finally(()=>{payload.airPending=false;apply();});
+    const airJob=fetchAirQuality(loc,controller.signal).then(data=>{if(payload.air?.current?.measured_at && data.current.measured_at < payload.air.current.measured_at)throw Object.assign(new Error('저장값보다 이전 관측'),{code:'OLDER'});payload.air=data;payload.airStale=false;}).catch(error=>{if(error.name!=='AbortError'){payload.airError=true;payload.airFailureReason=requestFailureLabel(error);payload.airStale=Boolean(payload.air);}}).finally(()=>{payload.airPending=false;apply();});
     let weatherError;
     const weatherJob=fetchWeather(loc,controller.signal).then(weather=>{payload.weather=weather;payload.savedAt=Date.now();payload.fromCache=false;apply();}).catch(error=>{weatherError=error;});
     await Promise.all([weatherJob,airJob,forecastJob,alertsJob]);
@@ -156,7 +156,7 @@ function render(){
   const {weather,air}=state.data;const forecastHourly=mergeHourly(weather,air,state.data.forecast);const current=currentConditions(weather,forecastHourly,air,new Date(),state.location);const hourly=includeCurrentObservation(forecastHourly,current);const today=currentSeoulDate();const nowHour=currentSeoulHour();const todayRows=rowsForDate(hourly,today);const futureTodayRows=todayRows.filter(row=>row.time>=nowHour);const tomorrow=addCalendarDays(today,1);const tomorrowRows=rowsForDate(hourly,tomorrow);const best=findBestRunningTimes(todayRows,3,state.duration);const futureBest=best[0];const todayScore=dailyScore(todayRows);const tomorrowScore=dailyScore(tomorrowRows);
   state.computed={hourly,current,today,todayRows,futureTodayRows,tomorrowRows,best,todayScore,tomorrowScore};
   renderHero(current,futureBest);renderCurrent(current,weather);renderBest(best);renderHourly();renderCoach(current,futureBest);renderWeekly(weather,hourly);renderWorkouts(current);renderGear(current);
-  $('updatedAt').textContent=`업데이트 ${new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit'}).format(new Date(state.data.savedAt))}${state.data.fromCache?' · 저장 데이터':''}`;
+  $('updatedAt').textContent=`업데이트 ${new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'}).format(new Date(state.data.savedAt))}${state.data.fromCache?' · 저장 데이터':''}`;
   const station=air?.current?.station_name;const measured=air?.current?.measured_at;
   const living=weather.life_indices;const livingReady=living?.uv==='ok'||living?.air_stagnation==='ok';
   const airSource=state.data.airError?` · 에어코리아 최신 조회 실패${station?` · ${station} 저장 측정값`:''}`:state.data.airPending?' · 에어코리아 갱신 중':station?` · 에어코리아 ${station} 측정소${measured?` ${measured} 측정`:''}`:' · 대기질 정보 없음';
@@ -176,7 +176,7 @@ function renderHero(current,best){
  $('currentGrade').textContent=condition.label;
  $('currentGrade').className='grade-pill condition-'+condition.key;
  $('runNowMessage').textContent=runNowMessage(current,best);
- $('currentScoreFactors').innerHTML=factorChips([current]);
+ $('currentScoreFactors').innerHTML=factorChips([current],true);
  $('heroTemp').textContent=formatValue(current.temperature_2m,'°C',1);
  $('heroFeels').textContent=formatValue(current.apparent_temperature,'°C',1);
  $('heroHumidity').textContent=formatValue(current.relative_humidity_2m,'%');
@@ -376,12 +376,12 @@ function renderEnvironmentNotice(current,best){
 
 function currentSeoulMinute(){return new Date().toLocaleString('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).replace(' ','T');}
 function currentSeoulHour(){return currentSeoulMinute().slice(0,13)+':00';}
-function renderHourly(){$('hourlySelection').textContent='';const compact=matchMedia('(max-width:700px)').matches;const allRows=state.hourlyDay===0?state.computed.todayRows:state.computed.tomorrowRows;const nowHour=currentSeoulHour();state.hourlyKey=nowHour;const rows=compact&&state.hourlyDay===0&&dateOnly(nowHour)===state.computed.today?allRows.filter(r=>r.time>=nowHour):allRows;renderHourlyChart($('hourlyChart'),rows,renderHourlyDetail);$('hourlyTextAlternative').textContent=rows.map(r=>`${timeOnly(r.time)} ${r.score??'--'}점${r.observed?` 최신 관측(${timeOnly(r.observation_time)}) 반영`:''}`).join(', ');if(!rows.some(r=>Number.isFinite(r.score))) $('hourlyDetail').innerHTML=`<p class="muted">${state.hourlyDay===0?'오늘 남은 시간대':'선택한 날짜'}의 기상청 예보가 없습니다.</p>`;const observed=state.hourlyDay===0&&rows.find(r=>r.observed&&r.time===nowHour);$('hourlyDataNote').textContent=observed?`현재 시간대는 ${timeOnly(observed.observation_time)} 기상청 관측값과 최신 대기질을 반영합니다. 이후 시간대는 예보 점수입니다.`:'시간대별 점수는 기상청 예보를 바탕으로 계산합니다.';const nextButton=$('hourlyNextDay');nextButton.hidden=!(compact&&state.hourlyDay===0&&rows.length<=3);document.querySelectorAll('[data-hourly-day]').forEach((b,i)=>{b.classList.toggle('active',i===state.hourlyDay);b.setAttribute('aria-pressed',String(i===state.hourlyDay));});}
+function renderHourly(){$('hourlySelection').textContent='';const compact=matchMedia('(max-width:700px)').matches;const allRows=state.hourlyDay===0?state.computed.todayRows:state.computed.tomorrowRows;const nowHour=currentSeoulHour();state.hourlyKey=nowHour;const rows=compact&&state.hourlyDay===0&&dateOnly(nowHour)===state.computed.today?allRows.filter(r=>r.time>=nowHour):allRows;renderHourlyChart($('hourlyChart'),rows,renderHourlyDetail);$('hourlyTextAlternative').textContent=rows.map(r=>`${timeOnly(r.time)} ${r.score??'--'}점${r.observed?` 최신 관측(${timeOnly(r.observation_time)}) 반영`:''}`).join(', ');if(!rows.some(r=>Number.isFinite(r.score))) $('hourlyDetail').innerHTML=`<p class="muted">${state.hourlyDay===0?'오늘 남은 시간대':'선택한 날짜'}의 기상청 예보가 없습니다.</p>`;const observed=state.hourlyDay===0&&rows.find(r=>r.observed&&r.time===nowHour);$('hourlyDataNote').textContent=observed?`현재 시간대는 ${timeOnly(observed.observation_time)} 기상청 관측값을 반영합니다. 대기질은 3시간 이내 측정값이 있을 때만 반영합니다. 이후 시간대는 예보 점수입니다.`:'시간대별 점수는 기상청 예보를 바탕으로 계산합니다.';const nextButton=$('hourlyNextDay');nextButton.hidden=!(compact&&state.hourlyDay===0&&rows.length<=3);document.querySelectorAll('[data-hourly-day]').forEach((b,i)=>{b.classList.toggle('active',i===state.hourlyDay);b.setAttribute('aria-pressed',String(i===state.hourlyDay));});}
 function conditionFor(key,value){if(!Number.isFinite(value))return{key:'unknown',label:'정보 없음'};if(key==='air_stagnation_index'){if(value<=25)return{key:'good',label:'낮음'};if(value<=50)return{key:'normal',label:'보통'};if(value<=75)return{key:'bad',label:'높음'};return{key:'very-bad',label:'매우 높음'};}if(key==='uv_index'){if(value<=2)return{key:'good',label:'낮음'};if(value<=5)return{key:'normal',label:'보통'};if(value<=7)return{key:'bad',label:'높음'};return{key:'very-bad',label:value>=11?'위험':'매우 높음'};}const rules={temperature_2m:[[5,18],[0,23],[-5,29]],apparent_temperature:[[5,18],[0,23],[-5,29]],relative_humidity_2m:[[30,60],[20,70],[10,82]],dew_point_2m:[[-30,10],[-30,15],[-30,20]],precipitation_probability:[[0,10],[0,30],[0,60]],precipitation:[[0,0],[0,.5],[0,2]],wind_speed_10m:[[0,12],[0,20],[0,30]],wind_gusts_10m:[[0,20],[0,30],[0,45]],pm2_5:[[0,15],[0,35],[0,75]],pm10:[[0,30],[0,80],[0,150]],air_quality_index:[[0,50],[0,100],[0,250]]};const bands=rules[key];if(!bands)return{key:'unknown',label:'참고'};if(value>=bands[0][0]&&value<=bands[0][1])return{key:'good',label:'좋음'};if(value>=bands[1][0]&&value<=bands[1][1])return{key:'normal',label:'보통'};if(value>=bands[2][0]&&value<=bands[2][1])return{key:'bad',label:'안좋음'};return{key:'very-bad',label:'아주 안좋음'};}
 function scoreCondition(score){if(!Number.isFinite(score))return{key:'unknown',label:'정보 없음'};if(score>=90)return{key:'good',label:'좋음'};if(score>=75)return{key:'normal',label:'보통'};if(score>=60)return{key:'bad',label:'안좋음'};return{key:'very-bad',label:'아주 안좋음'};}
-function scoreFactors(rows){const basis=hourlySlots(rows).sort((a,b)=>b.score-a.score).slice(0,4);if(!basis.length)return [];const keys=[['temperature','체감'],['sunExposure','햇빛 열부담(추정)'],['dewPoint','습기(이슬점)'],['humidity','습기(습도)'],['rain','강수'],['wind','바람'],['airQuality','대기질'],['uv','자외선']];return keys.map(([key,label])=>({label,loss:Math.round(basis.reduce((n,r)=>n+(r.deductions||runningScoreDeductions(r))[key],0)/basis.length)})).filter(f=>f.loss>0).sort((a,b)=>b.loss-a.loss).slice(0,3);}
-function factorChips(rows){if(!hourlySlots(rows).length)return '<span class="factor-chip">자료 부족 · 감점 계산 제한</span>';const factors=scoreFactors(rows);return factors.length?factors.map(f=>`<span class="factor-chip">${f.label} −${f.loss}</span>`).join(''):'<span class="factor-chip favorable">큰 감점 없음</span>';}
-function renderHourlyDetail(r){$('hourlySelection').textContent=' · '+timeOnly(r.time);const overall=scoreCondition(r.score);const date=new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'short'}).format(new Date(`${r.time}:00+09:00`));const forecastAir=r.air_quality_estimated;const measuredIndex=forecastAir?null:r.air_quality_index;const metrics=[['temperature_2m','기온',formatValue(r.temperature_2m,'°C',1),r.temperature_2m],['apparent_temperature','체감',formatValue(r.apparent_temperature,'°C',1),r.apparent_temperature],['relative_humidity_2m','습도',formatValue(r.relative_humidity_2m,'%'),r.relative_humidity_2m],['dew_point_2m','이슬점',formatValue(r.dew_point_2m,'°C',1),r.dew_point_2m],['precipitation_probability','강수확률',formatValue(r.precipitation_probability,'%'),r.precipitation_probability],['precipitation','강수량',formatValue(r.precipitation,' mm',1),r.precipitation],['wind_speed_10m','바람',formatValue(r.wind_speed_10m,' km/h',1),r.wind_speed_10m],['uv_index','UV',formatValue(r.uv_index,'',1),r.uv_index],['air_stagnation_index','대기정체',formatValue(r.air_stagnation_index,'',0),r.air_stagnation_index],['pm2_5','PM2.5 실측',formatValue(r.pm2_5,' μg/m³',1),r.pm2_5],['pm10','PM10 실측',formatValue(r.pm10,' μg/m³',1),r.pm10],['air_quality_index','통합대기지수',forecastAir?'미래 실측값 없음':formatValue(measuredIndex,''),measuredIndex]];const missingNote=r.missing?.length?`<p class="hourly-air-note">일부 정보 미반영: ${escapeHtml(r.missing.join(' · '))}</p>`:'';const forecastNote=forecastAir?`<p class="hourly-air-note">권역 PM 일일 예보: <strong>${escapeHtml(r.air_forecast_grade||'정보 없음')}</strong> · 시간별 통합대기지수 예보는 아닙니다.</p>`:'';$('hourlyDetail').innerHTML=`<div class="hourly-detail-heading"><strong>${date} · ${r.observed?`${timeOnly(r.observation_time)} 관측 반영`:'예보'}</strong><span class="hourly-score condition-${overall.key}">${r.score??'--'}점 · ${overall.label}</span></div><div class="hourly-metrics">${metrics.map(([key,label,value,raw])=>{const c=conditionFor(key,raw);return`<span class="condition-${c.key}"><small>${label}</small><strong>${value}</strong><em>${forecastAir&&key==='air_quality_index'?'시간별 값 없음':c.label}</em></span>`;}).join('')}</div>${forecastNote}${missingNote}`;}
+function scoreFactors(basis){if(!basis.length)return [];const keys=[['temperature','체감'],['sunExposure','햇빛 열부담(추정)'],['dewPoint','습기(이슬점)'],['humidity','습기(습도)'],['rain','강수'],['wind','바람'],['airQuality','대기질'],['uv','자외선']];return keys.map(([key,label])=>({label,loss:Math.round(basis.reduce((n,r)=>n+(r.deductions||runningScoreDeductions(r))[key],0)/basis.length)})).filter(f=>f.loss>0).sort((a,b)=>b.loss-a.loss).slice(0,3);}
+function factorChips(rows,instant=false){const basis=instant?rows.filter(r=>Number.isFinite(r.score)):hourlySlots(rows).sort((a,b)=>b.score-a.score).slice(0,4);if(!basis.length)return '<span class="factor-chip">자료 부족 · 감점 계산 제한</span>';const factors=scoreFactors(basis);return factors.length?factors.map(f=>`<span class="factor-chip">${f.label} −${f.loss}</span>`).join(''):'<span class="factor-chip favorable">큰 감점 없음</span>';}
+function renderHourlyDetail(r){$('hourlySelection').textContent=' · '+timeOnly(r.time);const overall=scoreCondition(r.score);const date=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short'}).format(new Date(`${r.time}:00+09:00`));const forecastAir=r.air_quality_estimated;const measuredIndex=forecastAir?null:r.air_quality_index;const metrics=[['temperature_2m','기온',formatValue(r.temperature_2m,'°C',1),r.temperature_2m],['apparent_temperature','체감',formatValue(r.apparent_temperature,'°C',1),r.apparent_temperature],['relative_humidity_2m','습도',formatValue(r.relative_humidity_2m,'%'),r.relative_humidity_2m],['dew_point_2m','이슬점',formatValue(r.dew_point_2m,'°C',1),r.dew_point_2m],['precipitation_probability','강수확률',formatValue(r.precipitation_probability,'%'),r.precipitation_probability],['precipitation','강수량',formatValue(r.precipitation,' mm',1),r.precipitation],['wind_speed_10m','바람',formatValue(r.wind_speed_10m,' km/h',1),r.wind_speed_10m],['uv_index','UV',formatValue(r.uv_index,'',1),r.uv_index],['air_stagnation_index','대기정체',formatValue(r.air_stagnation_index,'',0),r.air_stagnation_index],['pm2_5','PM2.5 실측',formatValue(r.pm2_5,' μg/m³',1),r.pm2_5],['pm10','PM10 실측',formatValue(r.pm10,' μg/m³',1),r.pm10],['air_quality_index','통합대기지수',forecastAir?'미래 실측값 없음':formatValue(measuredIndex,''),measuredIndex]];const missingNote=r.missing?.length?`<p class="hourly-air-note">일부 정보 미반영: ${escapeHtml(r.missing.join(' · '))}</p>`:'';const forecastNote=forecastAir?`<p class="hourly-air-note">권역 PM 일일 예보: <strong>${escapeHtml(r.air_forecast_grade||'정보 없음')}</strong> · 시간별 통합대기지수 예보는 아닙니다.</p>`:'';$('hourlyDetail').innerHTML=`<div class="hourly-detail-heading"><strong>${date} · ${r.observed?`${timeOnly(r.observation_time)} 관측 반영`:'예보'}</strong><span class="hourly-score condition-${overall.key}">${r.score??'--'}점 · ${overall.label}</span></div><div class="hourly-metrics">${metrics.map(([key,label,value,raw])=>{const c=conditionFor(key,raw);return`<span class="condition-${c.key}"><small>${label}</small><strong>${value}</strong><em>${forecastAir&&key==='air_quality_index'?'시간별 값 없음':c.label}</em></span>`;}).join('')}</div>${forecastNote}${missingNote}`;}
 
 function dailyComparison(){
  const {todayScore,tomorrowScore}=state.computed;
@@ -393,14 +393,14 @@ function dailyComparison(){
 }
 function renderCoach(c,best){
  const airPoor=poorAir(c);
- const intensity=!Number.isFinite(c.score)?'자료 확인 후 결정':c.score<40?'실내 운동 또는 휴식':airPoor||c.score<70?'짧고 가벼운 러닝':c.score<85?'대화 가능한 편안한 페이스':'평소 계획한 강도';
- const intensityDetail=!Number.isFinite(c.score)?'최신 날씨가 부족해 강도를 추천할 수 없습니다.':c.score<40?'현재 환경 점수가 낮아 야외 러닝에 신중하세요.':airPoor?'현재 측정된 대기질을 고려하세요.':c.score<70?'강도보다 편안한 움직임을 우선하세요.':c.score<85?'몸 상태에 맞춰 페이스를 조절하세요.':'날씨 외에 몸 상태도 확인하세요.';
+ const intensity=!Number.isFinite(c.score)?'자료 확인 후 결정':veryPoorAir(c)||c.score<40?'실내 운동 또는 휴식':airPoor||c.score<70?'짧고 가벼운 러닝':c.score<85?'대화 가능한 편안한 페이스':'평소 계획한 강도';
+ const intensityDetail=!Number.isFinite(c.score)?'최신 날씨가 부족해 강도를 추천할 수 없습니다.':veryPoorAir(c)?'대기질이 매우 나쁨 구간입니다. 실내 대안을 먼저 고려하세요.':c.score<40?'현재 환경 점수가 낮아 야외 러닝에 신중하세요.':airPoor?'현재 측정된 대기질을 고려하세요.':c.score<70?'강도보다 편안한 움직임을 우선하세요.':c.score<85?'몸 상태에 맞춰 페이스를 조절하세요.':'날씨 외에 몸 상태도 확인하세요.';
  const difference=best&&Number.isFinite(c.score)?best.score-c.score:null;
  const timing=best&&difference===null?'자료 확인 후 결정':best?(difference>=5?`${timeOnly(best.start)} 이후 검토`:difference<=-5?'지금 출발도 고려':'시간 차이 크지 않음'):'남은 예보 없음';
  const timingDetail=best&&difference===null?'최신 현재 점수가 없어 추천 구간과 비교할 수 없습니다.':best?(difference>=5?`선택한 ${state.duration}분 구간의 예보 점수가 현재보다 ${difference}점 높습니다.`:difference<=-5?`현재 점수가 추천 구간보다 ${Math.abs(difference)}점 높습니다.`:`현재와 추천 구간의 예상 점수 차이는 ${Math.abs(difference)}점입니다.`):'남은 러닝 가능 시간대의 예보를 확인할 수 없습니다.';
  const reasons=Object.entries(c.deductions||runningScoreDeductions(c)).sort((a,b)=>b[1]-a[1]);
  const primary=reasons[0],factorInfo={temperature:['체감온도',temperatureFactorAdvice(c)],sunExposure:['햇빛 열부담(추정)','그늘이 적은 코스라면 페이스를 낮추거나 해가 약한 시간대를 선택하세요.'],dewPoint:['이슬점','후반부 체감 부담을 살펴보세요.'],humidity:['습도','땀 배출이 불편한지 살펴보세요.'],rain:['비','노면 상태를 확인하세요.'],wind:['바람','바람이 강한 구간을 확인하세요.'],airQuality:['대기질','측정된 미세먼지 수치를 다시 확인하세요.'],uv:['자외선','노출이 적은 시간대를 고려하세요.']};
- const factor=primary&&primary[1]>=1?factorInfo[primary[0]]:null;
+ const factor=Number.isFinite(c.score)&&primary&&primary[1]>=1?factorInfo[primary[0]]:null;
  const badge=$('coachBadge');
  badge.hidden=!factor;
  badge.textContent=factor?`${factor[0]} −${Math.round(primary[1])}점`:'';
@@ -575,4 +575,4 @@ addEventListener('offline',()=>loadData(true));
 calculatorTemplate();loadData();
 setInterval(()=>{if(document.visibilityState==='visible'&&!state.loading&&Date.now()-(state.lastAttempt||0)>=10*60000)loadData();},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(state.data)render();if(!state.loading&&Date.now()-(state.lastAttempt||0)>60000)loadData();}});
-if('serviceWorker'in navigator)addEventListener('load',async()=>{try{const registration=await navigator.serviceWorker.register('./service-worker.js?v=59',{updateViaCache:'none'});registration.update();let reloading=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload();}});}catch{}});
+if('serviceWorker'in navigator)addEventListener('load',async()=>{try{const registration=await navigator.serviceWorker.register('./service-worker.js?v=61',{updateViaCache:'none'});registration.update();let reloading=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload();}});}catch{}});
