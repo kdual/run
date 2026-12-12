@@ -1,5 +1,5 @@
-const CACHE='runwise-static-v63';
-const STATIC=['./','./index.html','./styles.css?v=39','./responsive.css?v=20','./swiss-journal.css?v=5','./reference-layout.css?v=12','./app.js?v=63','./weather.js?v=61','./air-quality.js?v=63','./request.js?v=61','./running-score.js?v=61','./running-coach.js?v=61','./pace-calculator.js?v=30','./charts.js?v=63','./storage.js?v=63','./solar-times.js?v=39','./utils.js','./utils.js?v=44','./running-score-config.js?v=14','./running-score-config.js','./manifest.json','./favicon.svg','./icon.svg','./icon-192.png','./icon-512.png'];
+const CACHE='runwise-static-v64';
+const STATIC=['./','./index.html','./styles.css?v=39','./responsive.css?v=20','./swiss-journal.css?v=5','./reference-layout.css?v=13','./app.js?v=64','./weather.js?v=61','./air-quality.js?v=63','./request.js?v=61','./running-score.js?v=61','./running-coach.js?v=61','./pace-calculator.js?v=30','./charts.js?v=63','./storage.js?v=63','./solar-times.js?v=39','./utils.js','./utils.js?v=44','./running-score-config.js?v=14','./running-score-config.js','./manifest.json','./favicon.svg','./icon.svg','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(STATIC.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('runwise-static-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
