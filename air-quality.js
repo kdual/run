@@ -1,5 +1,5 @@
 import { requestJson } from './request.js?v=61';
-import { getStored, setStored } from './storage.js?v=19';
+import { getStored, setStored } from './storage.js?v=63';
 import { APP_CONFIG } from './running-score-config.js?v=14';
 export async function fetchAirQuality(location, signal) {
   if(!location.region1){const error=new Error('시·도 행정구역을 확인할 수 없습니다.');error.code='REGION';throw error;}

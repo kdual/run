@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./styles.css?v=39">
   <link rel="stylesheet" href="./responsive.css?v=20">
   <link rel="stylesheet" href="./swiss-journal.css?v=5">
-  <link rel="stylesheet" href="./reference-layout.css?v=11">
+  <link rel="stylesheet" href="./reference-layout.css?v=12">
   <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=0607ee2c25af1fbf189143c134f57c69&libraries=services"></script>
 </head>
 <body>
@@ -106,7 +106,13 @@
         <ol id="bestTimes" class="best-list" aria-live="polite">
           <li class="skeleton-row"></li><li class="skeleton-row"></li><li class="skeleton-row"></li>
         </ol>
-        <p class="best-times-note">추천 구간을 선택하면 상단 비교표에 반영됩니다.</p>
+        <div class="best-times-note">
+          <span>구간을 선택하면 상단 비교표에 반영됩니다.</span>
+          <div class="best-actions">
+            <button type="button" class="journal-link" id="bestOtherDay" aria-controls="bestTimes" hidden>내일 보기</button>
+            <button type="button" class="journal-link" id="bestHourly" aria-controls="hourlyChart" hidden>시간대 보기</button>
+          </div>
+        </div>
       </article>
 
       <article id="currentWeatherCard" class="card current-card" aria-labelledby="currentWeatherTitle">
@@ -148,6 +154,7 @@
           <div id="hourlyTextAlternative" class="sr-only"></div>
         </details>
         <div id="hourlyDetail" class="hourly-detail" aria-live="polite">시간대별 지표를 불러오는 중입니다.</div>
+        <button type="button" id="hourlyNow" class="journal-link" aria-controls="hourlyChart" hidden>현재 시간으로</button>
         <button id="hourlyNextDay" class="chart-next-day" type="button" hidden>내일 00:00 이후 시간대 보기</button>
         <p id="hourlyDataNote" class="muted">시간대별 점수의 자료 기준을 확인하는 중입니다.</p>
       </section>
@@ -203,18 +210,18 @@
 
   <footer><p>날씨·UV·대기정체: 기상청 · 대기질: 한국환경공단 에어코리아 측정소 실측·예보</p><p>RUNWISE · 개인용 러닝 환경 참고 대시보드</p></footer>
 
-  <dialog id="locationDialog">
-    <form method="dialog" class="dialog-card"><div class="dialog-heading"><h2>지역 설정</h2><button value="cancel" aria-label="닫기">×</button></div>
+  <dialog id="locationDialog" aria-labelledby="locationTitle">
+    <form method="dialog" class="dialog-card"><div class="dialog-heading"><h2 id="locationTitle">지역 설정</h2><button value="cancel" aria-label="닫기">×</button></div>
       <p class="muted">현재 위치를 사용하거나 국내 주소·장소명을 검색하세요.</p>
       <button id="useMyLocation" class="primary-button" type="button">현재 위치 사용</button>
       <div class="search-row"><label class="sr-only" for="locationSearch">주소 또는 장소명</label><input id="locationSearch" placeholder="예: 송파구, 올림픽공원, 백제고분로" autocomplete="off"><button id="searchLocation" type="button">검색</button></div>
-      <div id="locationResults" class="location-results" role="listbox"></div>
+      <div id="locationResults" class="location-results" role="group" aria-label="검색 결과"></div>
       <div id="locationMap" class="location-map" role="img" aria-label="선택 위치 지도"></div>
       <button id="locationConfirm" class="primary-button location-confirm" type="button" hidden>선택한 위치 사용</button>
       <p id="locationError" class="field-error" role="alert"></p>
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=61"></script>
+  <script type="module" src="./app.js?v=63"></script>
 </body>
 </html>
