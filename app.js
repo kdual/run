@@ -689,16 +689,21 @@ function renderWeekly(w,hourly){
  cards.style.setProperty('--forecast-columns',String(forecast.length));
  const selected=(forecast.find(day=>day.date===state.selectedWeekDate)??forecast[0]).index;
  const bestScore=alertGuidance()?null:Math.max(...forecast.filter(day=>day.best?.score>=75).map(day=>day.best.score));
+ const duration=state.duration+'분';
+ const legend=Number.isFinite(bestScore)?`★는 ${duration} 기준 최고점입니다.`:`${duration} 점수는 각 날짜의 최고 구간 기준입니다.`;
  cards.innerHTML=forecast.map(({date,index,score,best})=>{
    const highlight=Number.isFinite(bestScore)&&best?.score===bestScore;
    const condition=scoreCondition(score);
    const weather=dailyForecastWeather(w.daily,index);
+   const periodLabel=best?`최고 구간 ${best.score}점${highlight?' (전체 최고)':''}`:unavailableDeparture(date);
    return `<button type="button" class="day-card ${index===selected?'active':''}" data-day-index="${index}"
-    aria-pressed="${index===selected}" aria-label="${monthDay(date)} 일별 ${score}점 ${condition.label}${highlight?` · ${state.duration}분 최고 구간 ${best.score}점`:''} · ${weather}">
-    <span class="forecast-day-heading"><span>${date===today?'오늘':weekday(date)} ${Number(date.slice(-2))}</span>${highlight?`<span class="forecast-best">★ ${state.duration}분 BEST</span>`:''}</span>
-    <strong>${score}<small>점</small></strong>
-    <span class="forecast-weather">${weather}</span></button>`;
- }).join('');
+    aria-pressed="${index===selected}" aria-label="${monthDay(date)} 일별 ${score}점 ${condition.label} · ${duration} ${periodLabel} · ${weather}">
+    <span class="forecast-day-heading">${date===today?'오늘':weekday(date)} ${Number(date.slice(-2))}</span>
+    <strong><small class="daily-label">일별</small>${score}<small>점</small></strong>
+    <span class="forecast-weather">${weather}</span>
+    <span class="forecast-period${highlight?' forecast-best':''}">${highlight?'★ ':''}${duration} <b>${best?best.score+'점':'없음'}</b></span>
+   </button>`;
+ }).join('')+`<p class="forecast-key">일별 점수는 상위 시간대(최대 4개)의 평균입니다. ${legend}</p>`;
  const buttons=cards.querySelectorAll('.day-card');
  for(const button of buttons)button.addEventListener('click',()=>{
    const index=Number(button.dataset.dayIndex);
@@ -716,7 +721,7 @@ function dailyForecastWeather(daily,index){
  const high=daily.temperature_2m_max?.[index];
  const rain=daily.precipitation_probability_max?.[index];
  const temperature=Number.isFinite(low)&&Number.isFinite(high)?`${formatValue(low,'°',0)}/${formatValue(high,'°',0)}`:'기온 정보 없음';
- return `${temperature} · ${Number.isFinite(rain)?'비 '+formatValue(rain,'%'):'강수 정보 없음'}`;
+ return `${temperature} · ${Number.isFinite(rain)?'비\u00a0'+formatValue(rain,'%'):'강수 정보 없음'}`;
 }
 function renderSelectedDay(i,w,hourly,scores){
  const date=w.daily.time[i],allRows=rowsForDate(hourly,date),available=Number.isFinite(scores[i]),condition=scoreCondition(scores[i]);
@@ -984,4 +989,4 @@ addEventListener('offline',()=>loadData(true));
 calculatorTemplate();loadData();
 setInterval(()=>{if(document.visibilityState==='visible'&&!state.loading&&Date.now()-(state.lastAttempt||0)>=10*60000)loadData();},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){updateClock();if(!state.loading&&Date.now()-(state.lastAttempt||0)>60000)loadData();}});
-if('serviceWorker'in navigator)addEventListener('load',async()=>{try{const registration=await navigator.serviceWorker.register('./service-worker.js?v=63',{updateViaCache:'none'});registration.update();let reloading=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload();}});}catch{}});
+if('serviceWorker'in navigator)addEventListener('load',async()=>{try{const registration=await navigator.serviceWorker.register('./service-worker.js?v=64',{updateViaCache:'none'});registration.update();let reloading=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloading){reloading=true;location.reload();}});}catch{}});
